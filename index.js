@@ -23,6 +23,8 @@ class Game {
     this.unsure = makeGrid(this.width, this.height, false);
     this.numRevealed = 0;
     this.undoStack = [];
+    this.hoverX = null;
+    this.hoverY = null;
 
     this.state = State.PLAYING;
 
@@ -56,6 +58,8 @@ class Game {
         cell.onmousedown = e => this.cellMouseDown(e, x, y);
         cell.ondblclick = e => this.cellDblClick(e, x, y);
         cell.oncontextmenu = e => e.preventDefault();
+        cell.addEventListener('mouseenter', () => this.setHoveredCell(x, y));
+        cell.addEventListener('mouseleave', () => this.clearHoveredCell(x, y));
         if (isTouch) {
           cell.setAttribute('data-long-press-delay', 500);
           cell.addEventListener('long-press', e => this.cellLongPress(e, x, y));
@@ -72,6 +76,38 @@ class Game {
     this.hintElement = document.getElementById('hint');
 
     this.refresh();
+  }
+
+  setHoveredCell(x, y) {
+    this.hoverX = x;
+    this.hoverY = y;
+  }
+
+  clearHoveredCell(x, y) {
+    if (this.hoverX === x && this.hoverY === y) {
+      this.hoverX = null;
+      this.hoverY = null;
+    }
+  }
+
+  getHoveredCell() {
+    if (this.hoverX === null || this.hoverY === null) {
+      return null;
+    }
+    return [this.hoverX, this.hoverY];
+  }
+
+  handleSpaceAction() {
+    const hovered = this.getHoveredCell();
+    if (!hovered) {
+      return;
+    }
+    const [x, y] = hovered;
+    if (this.map.labels[y][x] === null) {
+      this.toggleFlag(x, y);
+    } else {
+      this.revealAround(x, y);
+    }
   }
 
   cellClick(e, x, y) {
@@ -871,11 +907,41 @@ function updateSettings() {
   game.refresh();
 }
 
+const INTERACTIVE_TAGS = new Set(['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON']);
+
+function isEditableTarget(target) {
+  if (!target) {
+    return false;
+  }
+  if (target.isContentEditable) {
+    return true;
+  }
+  return INTERACTIVE_TAGS.has(target.tagName);
+}
+
+function handleGlobalKeyDown(event) {
+  if (event.code !== 'Space' && event.key !== ' ') {
+    return;
+  }
+  if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) {
+    return;
+  }
+  if (isEditableTarget(event.target)) {
+    return;
+  }
+  if (!game || !game.getHoveredCell()) {
+    return;
+  }
+  event.preventDefault();
+  game.handleSpaceAction();
+}
+
 for (const name of SETTINGS) {
   document.getElementById(name).addEventListener('change', updateSettings);
 }
 
 window.addEventListener('resize', updateSize);
+window.addEventListener('keydown', handleGlobalKeyDown);
 
 updateMax();
 document.getElementById('new-game').click();  // this will trigger validation
